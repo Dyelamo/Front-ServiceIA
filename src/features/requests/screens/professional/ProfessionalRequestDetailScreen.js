@@ -501,12 +501,22 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
 
+  busyNoticeContent: {
+    flex: 1,
+    marginLeft: spacing.sm,
+  },
+
   busyNoticeText: {
     flex: 1,
     marginLeft: spacing.sm,
     color: "#9A3412",
     fontSize: 13,
     lineHeight: 20,
+  },
+
+  rechargeShortcut: {
+    alignSelf: "flex-start",
+    marginTop: spacing.sm,
   },
 
   action: {

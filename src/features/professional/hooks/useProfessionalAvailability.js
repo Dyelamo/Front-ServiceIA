@@ -23,9 +23,12 @@ export function useProfessionalAvailability() {
     }
   }, [query.data, setProfessionalProfile]);
 
+  const saldo = Number(query.data?.saldo ?? 0);
+
   return {
     ...query,
     isAvailable: query.data?.disponible !== false,
+    saldo,
   };
 }
 

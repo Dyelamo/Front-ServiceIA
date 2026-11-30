@@ -23,6 +23,7 @@ import { fetchPublicationById } from "../../requests/api/requests.api";
 
 import { categories } from "../../requests/data/categories";
 import { getReferenceImage, getRequestImages } from "../../requests/utils/requestImages";
+import { formatCOP } from "../../../utils";
 
 import { createProfessionalOffer } from "../api/offers.api";
 import { offerSchema } from "../schema/offer.schema";
@@ -47,7 +48,7 @@ export default function CreateOfferScreen({ navigation, route }) {
   });
 
   const { isDesktop } = useResponsive();
-  const { isAvailable } = useProfessionalAvailability();
+  const { isAvailable, saldo } = useProfessionalAvailability();
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [imageFailed, setImageFailed] = useState(false);
@@ -60,7 +61,10 @@ export default function CreateOfferScreen({ navigation, route }) {
     defaultValues: { price: "", availability: "", message: "" },
     mode: "onTouched",
   });
+  const priceValue = useWatch({ control, name: "price" }) || "";
   const message = useWatch({ control, name: "message" }) || "";
+  const estimatedCommission = Math.round((Number(priceValue) || 0) * 0.07);
+  const exceedsBalanceForCommission = estimatedCommission > 0 && estimatedCommission > saldo;
 
   const categoryId = request?.categoria_id || request?.categoryId;
   const category = categories.find((item) => item.id === categoryId);
@@ -92,6 +96,8 @@ export default function CreateOfferScreen({ navigation, route }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalOffers }),
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalRequests }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.professionalProfile }),
+        queryClient.invalidateQueries({ queryKey: ["wallet", "balance"] }),
       ]);
       navigation.navigate("ProfessionalTabs", {
         screen: "ProfessionalOffers",
@@ -112,7 +118,14 @@ export default function CreateOfferScreen({ navigation, route }) {
   });
 
   const submitOffer = ({ price, availability, message: offerMessage }) => {
-    if (!request?.id || createOfferMutation.isPending || !isAvailable) return;
+    if (
+      !request?.id ||
+      createOfferMutation.isPending ||
+      !isAvailable ||
+      exceedsBalanceForCommission
+    ) {
+      return;
+    }
     setError("");
     createOfferMutation.mutate({
       publicationId: request.id,
@@ -238,6 +251,24 @@ export default function CreateOfferScreen({ navigation, route }) {
                   oferta.
                 </Text>
               </View>
+            ) : exceedsBalanceForCommission ? (
+              <View style={styles.availabilityNotice}>
+                <Ionicons name="wallet-outline" size={20} color="#9A3412" />
+                <View style={styles.errorContent}>
+                  <Text style={styles.availabilityNoticeText}>
+                    Tu saldo actual ({formatCOP(saldo)}) no alcanza para cubrir el 7% de comisión (
+                    {formatCOP(estimatedCommission)}) de esta oferta.
+                  </Text>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    fullWidth={false}
+                    onPress={() => navigation.navigate("Balance")}
+                    style={styles.manageOffersButton}>
+                    Recargar saldo
+                  </Button>
+                </View>
+              </View>
             ) : null}
 
             {error ? (
@@ -282,7 +313,11 @@ export default function CreateOfferScreen({ navigation, route }) {
                           setError("");
                         }}
                         error={errors.price?.message}
-                        helperText="Valor en pesos colombianos"
+                        helperText={
+                          estimatedCommission > 0
+                            ? `Comisión del 7%: ${formatCOP(estimatedCommission)} (se descuenta al llegar a un acuerdo; si se cancela se devuelve)`
+                            : "Valor en pesos colombianos · Comisión 7% al llegar a un acuerdo"
+                        }
                       />
                     )}
                   />
@@ -339,7 +374,7 @@ export default function CreateOfferScreen({ navigation, route }) {
                 <View style={[styles.actionButton, isDesktop && styles.actionButtonDesktop]}>
                   <Button
                     onPress={handleSubmit(submitOffer)}
-                    disabled={loading || !isAvailable}
+                    disabled={loading || !isAvailable || exceedsBalanceForCommission}
                     loading={loading}
                     loadingLabel="Enviando oferta...">
                     Enviar oferta
