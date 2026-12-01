@@ -30,6 +30,7 @@ import {
   fetchProviderRecharges,
 } from "../api/wallet.api";
 import TransactionItem from "../components/TransactionItem";
+import WompiTestPanel from "../components/WompiTestPanel";
 import ProfessionalNotificationButton from "../../notifications/components/ProfessionalNotificationButton";
 
 const MIN_RECHARGE_AMOUNT = 10000;
@@ -239,6 +240,8 @@ export default function BalanceScreen({ navigation }) {
             Recarga tu saldo mediante Wompi y consulta tus movimientos recientes.
           </Text>
         </View>
+
+        {__DEV__ ? <WompiTestPanel /> : null}
 
         {/* TARJETA DE SALDO DISPONIBLE */}
         <View style={[styles.balanceCard, isDesktop && styles.balanceCardDesktop]}>
