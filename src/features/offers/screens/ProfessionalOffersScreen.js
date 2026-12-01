@@ -82,6 +82,7 @@ export default function ProfessionalOffersScreen({ navigation, route }) {
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalOffers }),
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalRequests }),
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalProfile }),
+        queryClient.invalidateQueries({ queryKey: ["wallet", "balance"] }),
       ]);
     },
     onError: (error) => {

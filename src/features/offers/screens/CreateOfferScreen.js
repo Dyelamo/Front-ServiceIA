@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,6 +22,8 @@ import { publicationDistance } from "../../location/location";
 import { fetchPublicationById } from "../../requests/api/requests.api";
 
 import { categories } from "../../requests/data/categories";
+import { getReferenceImage, getRequestImages } from "../../requests/utils/requestImages";
+import { formatCOP } from "../../../utils";
 
 import { createProfessionalOffer } from "../api/offers.api";
 import { offerSchema } from "../schema/offer.schema";
@@ -46,9 +48,10 @@ export default function CreateOfferScreen({ navigation, route }) {
   });
 
   const { isDesktop } = useResponsive();
-  const { isAvailable } = useProfessionalAvailability();
+  const { isAvailable, saldo } = useProfessionalAvailability();
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
+  const [imageFailed, setImageFailed] = useState(false);
   const {
     control,
     handleSubmit,
@@ -58,7 +61,10 @@ export default function CreateOfferScreen({ navigation, route }) {
     defaultValues: { price: "", availability: "", message: "" },
     mode: "onTouched",
   });
+  const priceValue = useWatch({ control, name: "price" }) || "";
   const message = useWatch({ control, name: "message" }) || "";
+  const estimatedCommission = Math.round((Number(priceValue) || 0) * 0.07);
+  const exceedsBalanceForCommission = estimatedCommission > 0 && estimatedCommission > saldo;
 
   const categoryId = request?.categoria_id || request?.categoryId;
   const category = categories.find((item) => item.id === categoryId);
@@ -77,12 +83,21 @@ export default function CreateOfferScreen({ navigation, route }) {
     request?.urgency ||
     "No especificada";
 
+  const images = getRequestImages(request);
+  const referenceImage = getReferenceImage(request);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [referenceImage]);
+
   const createOfferMutation = useMutation({
     mutationFn: createProfessionalOffer,
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalOffers }),
         queryClient.invalidateQueries({ queryKey: queryKeys.professionalRequests }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.professionalProfile }),
+        queryClient.invalidateQueries({ queryKey: ["wallet", "balance"] }),
       ]);
       navigation.navigate("ProfessionalTabs", {
         screen: "ProfessionalOffers",
@@ -103,7 +118,14 @@ export default function CreateOfferScreen({ navigation, route }) {
   });
 
   const submitOffer = ({ price, availability, message: offerMessage }) => {
-    if (!request?.id || createOfferMutation.isPending || !isAvailable) return;
+    if (
+      !request?.id ||
+      createOfferMutation.isPending ||
+      !isAvailable ||
+      exceedsBalanceForCommission
+    ) {
+      return;
+    }
     setError("");
     createOfferMutation.mutate({
       publicationId: request.id,
@@ -147,6 +169,23 @@ export default function CreateOfferScreen({ navigation, route }) {
 
           <View style={[styles.summaryColumn, !isDesktop && styles.fullColumn]}>
             <Card variant="outlined" style={styles.summaryCard}>
+              {referenceImage && !imageFailed ? (
+                <View style={styles.summaryMedia}>
+                  <Image
+                    source={{ uri: referenceImage }}
+                    style={styles.summaryImage}
+                    resizeMode="cover"
+                    onError={() => setImageFailed(true)}
+                  />
+                  {images.length > 1 ? (
+                    <View style={styles.summaryImageCount}>
+                      <Ionicons name="images-outline" size={12} color={colors.white} />
+                      <Text style={styles.summaryImageCountText}>{images.length} fotos</Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
               <View style={styles.summaryHeader}>
                 <View style={styles.summaryIcon}>
                   <Ionicons
@@ -212,6 +251,24 @@ export default function CreateOfferScreen({ navigation, route }) {
                   oferta.
                 </Text>
               </View>
+            ) : exceedsBalanceForCommission ? (
+              <View style={styles.availabilityNotice}>
+                <Ionicons name="wallet-outline" size={20} color="#9A3412" />
+                <View style={styles.errorContent}>
+                  <Text style={styles.availabilityNoticeText}>
+                    Tu saldo actual ({formatCOP(saldo)}) no alcanza para cubrir el 7% de comisión (
+                    {formatCOP(estimatedCommission)}) de esta oferta.
+                  </Text>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    fullWidth={false}
+                    onPress={() => navigation.navigate("Balance")}
+                    style={styles.manageOffersButton}>
+                    Recargar saldo
+                  </Button>
+                </View>
+              </View>
             ) : null}
 
             {error ? (
@@ -256,7 +313,11 @@ export default function CreateOfferScreen({ navigation, route }) {
                           setError("");
                         }}
                         error={errors.price?.message}
-                        helperText="Valor en pesos colombianos"
+                        helperText={
+                          estimatedCommission > 0
+                            ? `Comisión del 7%: ${formatCOP(estimatedCommission)} (se descuenta al llegar a un acuerdo; si se cancela se devuelve)`
+                            : "Valor en pesos colombianos · Comisión 7% al llegar a un acuerdo"
+                        }
                       />
                     )}
                   />
@@ -313,7 +374,7 @@ export default function CreateOfferScreen({ navigation, route }) {
                 <View style={[styles.actionButton, isDesktop && styles.actionButtonDesktop]}>
                   <Button
                     onPress={handleSubmit(submitOffer)}
-                    disabled={loading || !isAvailable}
+                    disabled={loading || !isAvailable || exceedsBalanceForCommission}
                     loading={loading}
                     loadingLabel="Enviando oferta...">
                     Enviar oferta
@@ -386,6 +447,42 @@ const styles = StyleSheet.create({
 
   summaryCard: {
     padding: spacing.xl,
+  },
+
+  summaryMedia: {
+    width: "100%",
+    height: 150,
+    borderRadius: radius.md,
+    overflow: "hidden",
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.lg,
+    position: "relative",
+  },
+
+  summaryImage: {
+    width: "100%",
+    height: "100%",
+  },
+
+  summaryImageCount: {
+    position: "absolute",
+    right: spacing.sm,
+    bottom: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(15, 23, 42, 0.72)",
+  },
+
+  summaryImageCountText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: "700",
   },
 
   summaryHeader: {

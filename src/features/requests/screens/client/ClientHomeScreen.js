@@ -84,10 +84,6 @@ export default function ClientHomeScreen({ navigation }) {
               <Text style={styles.location}>Valledupar</Text>
             </View>
           </View>
-
-          <View style={styles.avatar}>
-            <Ionicons name="person-outline" size={22} color={colors.text} />
-          </View>
         </View>
 
         {hasDraft ? (
@@ -193,7 +189,7 @@ export default function ClientHomeScreen({ navigation }) {
           </View>
 
           <View style={styles.categoryGrid}>
-            {categories.slice(0, 6).map((category) => (
+            {categories.map((category) => (
               <View
                 key={category.id}
                 style={[
