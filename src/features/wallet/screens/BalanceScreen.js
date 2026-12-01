@@ -17,6 +17,7 @@ import { formatCOP } from "../../../utils";
 import { MOCK_BALANCE_SUMMARY, MOCK_TRANSACTIONS } from "../data/wallet.mock";
 
 import TransactionItem from "../components/TransactionItem";
+import WompiTestPanel from "../components/WompiTestPanel";
 import ProfessionalNotificationButton from "../../notifications/components/ProfessionalNotificationButton";
 
 export default function BalanceScreen({ navigation }) {
@@ -47,6 +48,8 @@ export default function BalanceScreen({ navigation }) {
             <Text style={styles.previewBadgeText}>PRÓXIMAMENTE</Text>
           </View>
         </View>
+
+        {__DEV__ ? <WompiTestPanel /> : null}
 
         <View style={styles.heading}>
           <Text style={styles.title}>Saldo y ganancias</Text>
