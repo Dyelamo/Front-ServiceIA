@@ -16,19 +16,28 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    env:
-      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'production' || 'development' }}
 
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run build:web
+
+      - name: Build Expo web
+        env:
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" && "$GITHUB_REF" == "refs/heads/main" ]]; then
+            : "${EXPO_PUBLIC_API_URL:?Falta EXPO_PUBLIC_API_URL en el entorno production}"
+          fi
+          npm run build:web
 
       - name: Upload Expo web to Azure Storage
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -37,6 +46,6 @@ jobs:
         run: >-
           az storage blob upload-batch
           --connection-string "$AZURE_STORAGE_CONNECTION_STRING"
-          --destination "\$web"
+          --destination '$web'
           --source dist
           --overwrite
